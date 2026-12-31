@@ -23,6 +23,27 @@ kill "$PID"
 
 保留 RUN 目录，再次在同一目录启动即可恢复。scenarios.py 使用固定演示 ID，每次演示请用新目录。仅限同一用户的可信进程，目录权限建议 0700。
 
+## 知岸接入 · PostgreSQL
+
+知岸业务库使用 PostgreSQL。安装 `python3 -m pip install -r requirements-postgres.txt`，通过环境变量 SHOREMQ_DSN 指向独立开发库，在上面的 kill 之前执行以下命令。
+
+```sh
+(cd "$RUN" && python3 "$ROOT/postgres.py" /absolute/path/to/feeds)
+```
+
+该入口会创建 shoremq schema 和三张表。outbox 保存待发送事件，progress 维护每个来源的版本和行数，notices 保存可检索公告。示例查询为 `SELECT title FROM shoremq.notices WHERE title ILIKE '%公务员%'`。SQLite 的 view.db 仅供离线演示。两种演示应使用各自独立的 RUN，避免共享消费进度。
+
+在 Python 业务代码里将下列调用与业务写入放在同一 psycopg 连接的同一事务中。若使用 SQLAlchemy，需通过当前 Session 的事务写 outbox，另开连接会破坏原子性。本仓库未修改业务 ORM。
+
+```python
+from postgres import Outbox
+with db.transaction():
+    # 此处用 db 写入业务表
+    Outbox(db).publish("essay.submitted.v1", "submission-7-v1", {"submission_ref": "demo-7"})
+```
+
+转发进程用 autocommit=True 的独立连接执行 relay。SKIP LOCKED 允许并行领取，发送期间持有行锁，异常则回滚。生产部署应为失败事件增加退避和隔离，当前批处理遇错误会停止。消息提交后返回丢失可重发同一键。消费端先按来源版本更新 PostgreSQL，再 ACK。文件导入只同步最新快照，文件本身不在数据库事务中。SHOREMQ_TEST_DSN 仅可用于空白测试库。
+
 ## 四条业务路径
 
 | 场景 | Python 负责 | Broker 负责 | 验证程度 |
@@ -54,7 +75,7 @@ if task:
 - C++ 实现订阅补发、调度、租约、确认与回放。SQLite WAL 和 FULL 同步负责持久化。互斥锁串行化单连接事务，事务提交后才应答。发布时为每个已订阅组写一条投递记录，新增组补齐历史。代价是写放大和历史回填阻塞。
 - GET 按 ready 和 id 选取到期任务，写入随机租约令牌并增加次数。ready 在领取后表示租约截止时间。ACK、EXTEND、FAIL 要求令牌匹配且租约有效。EXTEND 从当前时间重新计时。系统时钟跳变会影响调度。
 - FAIL 由调用者指定延迟。第三次失败进入死信，第三次超时在下一次 GET、STATS 或 DEAD 时归档。DEAD 最多列出前 100 个 ID，REPLAY 重置尝试次数。pending 包含延时和执行中任务。不同任务可并发完成，无严格顺序承诺。
-- 消费者写库后 ACK 前崩溃会重复投递。公告示例用来源版本与索引更新同事务防止旧快照覆盖新结果。真实通知需另设发送幂等键。生产者业务库与消息服务之间仍有双写窗口，下一步应在 Python 业务事务中落 outbox，再由转发进程重试。
+- 消费者写库后 ACK 前崩溃会重复投递。公告示例用来源版本与索引更新同事务防止旧快照覆盖新结果。真实通知需另设发送幂等键。PostgreSQL 示例通过 outbox 处理业务提交与发布之间的故障窗口。
 - 当前保留全部事件和投递记录，未提供自动清理、远程鉴权、复制及高可用。禁止放入个人简历、答卷正文、密钥等敏感数据。
 
 ## 后续验收计划

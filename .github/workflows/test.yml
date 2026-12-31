@@ -11,3 +11,21 @@ jobs:
           persist-credentials: false
       - run: cmake -S . -B build && cmake --build build
       - run: python3 -m unittest -v
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install -r requirements-postgres.txt
+      - run: python3 -m unittest -v test_postgres
+        env:
+          SHOREMQ_TEST_DSN: postgresql://postgres@127.0.0.1/postgres
