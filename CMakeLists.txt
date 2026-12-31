@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(ShoreMQ LANGUAGES CXX)
+find_package(SQLite3 REQUIRED)
+find_package(Threads REQUIRED)
+add_executable(shoremq broker.cpp)
+target_compile_features(shoremq PRIVATE cxx_std_17)
+target_link_libraries(shoremq PRIVATE SQLite::SQLite3 Threads::Threads)
+target_compile_options(shoremq PRIVATE -Wall -Wextra -Wpedantic)

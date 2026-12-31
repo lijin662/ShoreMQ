@@ -1,0 +1,6 @@
+build/
+__pycache__/
+*.db*
+*.sock
+*.lock
+.DS_Store
