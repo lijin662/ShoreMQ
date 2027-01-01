@@ -62,6 +62,21 @@ class Broker(unittest.TestCase):
         c.call("REPLAY", "a", "g", mid)
         self.assertEqual(c.get("a", "g").attempt, 1)
 
+    def test_trim(self):
+        c = self.c
+        for g in ("x", "y"):
+            c.subscribe("a", g)
+        c.publish("a", "a", 1)
+        c.publish("a", "b", 2)
+        c.finish(c.get("a","x"))
+        time.sleep(.02)
+        self.assertEqual(c.call("TRIM","a",5), ["0"])
+        c.finish(c.get("a","y"))
+        time.sleep(.02)
+        self.assertEqual(c.call("TRIM","a",5), ["1"])
+        c.subscribe("a","new")
+        self.assertEqual(c.get("a","new").data, 2)
+
     def test_race(self):
         c = self.c
         c.subscribe("a", "g")

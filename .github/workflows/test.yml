@@ -26,6 +26,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m pip install -r requirements-postgres.txt
-      - run: python3 -m unittest -v test_postgres
+      - run: cmake -S . -B build && cmake --build build
+      - run: python3 -m unittest -v test_postgres test_practice
         env:
           SHOREMQ_TEST_DSN: postgresql://postgres@127.0.0.1/postgres

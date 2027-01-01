@@ -1,0 +1,24 @@
+[Unit]
+Description=ShoreMQ local message broker
+After=local-fs.target
+
+[Service]
+User=shoremq
+Group=shoremq
+StateDirectory=shoremq
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/shoremq
+ExecStart=/opt/shoremq/build/shoremq
+Restart=on-failure
+RestartSec=2
+MemoryHigh=64M
+MemoryMax=128M
+TasksMax=16
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

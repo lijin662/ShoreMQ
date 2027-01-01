@@ -50,6 +50,9 @@ void setup() {
     sql("CREATE TABLE IF NOT EXISTS subs(topic TEXT, grp TEXT, PRIMARY KEY(topic,grp))");
     sql("CREATE TABLE IF NOT EXISTS delivery(grp TEXT, id INTEGER, ready INTEGER, tries INTEGER DEFAULT 0, token TEXT DEFAULT '', state TEXT DEFAULT 'pending', PRIMARY KEY(grp,id))");
     sql("CREATE INDEX IF NOT EXISTS schedule ON delivery(grp,state,ready,id)");
+    sql("CREATE INDEX IF NOT EXISTS by_message ON delivery(id,state,ready)");
+    sql("CREATE INDEX IF NOT EXISTS by_topic ON events(topic,id)");
+    sql("CREATE INDEX IF NOT EXISTS expired ON delivery(grp,ready) WHERE state='pending' AND tries>=3");
 }
 
 bool number(const string& s) {
@@ -62,6 +65,20 @@ string dispatch(const Args& a) {
     auto& op = a[0];
     auto& topic = a[1];
     auto& group = a[2];
+    // Explicit retention only. Keep the high-water ID to prevent SQLite rowid reuse.
+    if (op == "TRIM" && a.size()==3 && number(a[2]) && stoll(a[2])>0) {
+        string cutoff=to_string(now-stoll(a[2]));
+        sql("CREATE TEMP TABLE IF NOT EXISTS victims(id INTEGER PRIMARY KEY)");
+        sql("DELETE FROM victims");
+        sql("INSERT INTO victims SELECT e.id FROM events e WHERE topic=? "
+            "AND e.id < (SELECT max(id) FROM events) "
+            "AND EXISTS(SELECT 1 FROM delivery d WHERE d.id=e.id) "
+            "AND NOT EXISTS(SELECT 1 FROM delivery d WHERE d.id=e.id AND "
+            "(state!='done' OR ready>=?)) ORDER BY e.id LIMIT 512", {topic,cutoff});
+        sql("DELETE FROM delivery WHERE id IN (SELECT id FROM victims)");
+        sql("DELETE FROM events WHERE id IN (SELECT id FROM victims)");
+        return "OK "+to_string(sqlite3_changes(db));
+    }
     if (op == "SUB" && a.size()==3) {
         sql("INSERT OR IGNORE INTO subs VALUES(?,?)",{topic,group});
         if (sqlite3_changes(db))

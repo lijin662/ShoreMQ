@@ -1,0 +1,24 @@
+[Unit]
+Description=ShoreMQ PostgreSQL practice projection worker
+After=shoremq.service postgresql.service
+Wants=shoremq.service
+
+[Service]
+User=shoremq
+Group=shoremq
+WorkingDirectory=/opt/shoremq
+EnvironmentFile=/etc/shoremq/practice.env
+Environment=SHOREMQ_SOCKET=/var/lib/shoremq/broker.sock
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/shoremq/.venv/bin/python practice.py
+Restart=always
+RestartSec=3
+MemoryHigh=96M
+MemoryMax=192M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
